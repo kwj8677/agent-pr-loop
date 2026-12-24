@@ -1,0 +1,25 @@
+name: Trusted review
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review]
+permissions:
+  contents: read
+  pull-requests: write
+concurrency:
+  group: loop-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      # Vendor the release at tools/loop on a trusted base branch.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - working-directory: tools/loop
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EXPECTED: ${{ github.event.pull_request.head.sha }}
+        run: node cli.mjs review "$GITHUB_REPOSITORY" "$PR_NUMBER" examples/review.json "$EXPECTED"

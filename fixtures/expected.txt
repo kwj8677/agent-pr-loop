@@ -1,0 +1,7 @@
+Review · math.js
+Sticky preview
+<!-- agent-pr-loop:review -->
+<!-- head=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb base=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa version=v1.0.0 -->
+<!-- verdict:p0=1 p1=0 p2=0 -->
+- P0 math.js:1 double(3) returns 5 instead of 6
+Gate · HOLD (p0)

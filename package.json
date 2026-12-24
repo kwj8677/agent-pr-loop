@@ -1,0 +1,13 @@
+{
+  "name": "agent-pr-loop",
+  "version": "1.0.0",
+  "description": "Head-bound pull request reviews, bounded repairs and guarded merges",
+  "license": "MIT",
+  "type": "module",
+  "bin": { "agent-pr-loop": "./cli.mjs" },
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --test",
+    "demo": "node cli.mjs demo"
+  }
+}

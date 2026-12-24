@@ -1,0 +1,7 @@
+{
+  "bot": "github-actions[bot]",
+  "checks": ["unit"],
+  "version": "v1.0.0",
+  "reviewer": ["node", "examples/debugger.mjs"],
+  "maxFixes": 0
+}
