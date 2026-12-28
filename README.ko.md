@@ -1,6 +1,6 @@
 # agent-pr-loop
 
-![version](https://img.shields.io/badge/version-v1.0.0-126555) ![runtime](https://img.shields.io/badge/Node.js-22%2B-354858) ![dependencies](https://img.shields.io/badge/runtime_dependencies-0-126555) ![license](https://img.shields.io/badge/license-MIT-354858)
+![version](https://img.shields.io/badge/version-v1.0.1-126555) ![runtime](https://img.shields.io/badge/Node.js-22%2B-354858) ![dependencies](https://img.shields.io/badge/runtime_dependencies-0-126555) ![license](https://img.shields.io/badge/license-MIT-354858)
 
 **PR을 리뷰하고, 정해진 예산 안에서만 수정하고, 판정을 받은 커밋만 스쿼시 머지해.** [English](README.md)
 
@@ -62,7 +62,7 @@ node cli.mjs scan fixtures/change.diff
 ```text
 $ npm run demo
 
-> agent-pr-loop@1.0.0 demo
+> agent-pr-loop@1.0.1 demo
 > node cli.mjs demo
 
 Review · math.js
@@ -75,16 +75,15 @@ Gate · HOLD (p0)
 ```
 
 ```text
-$ npm test | tail -9
-1..55
-# tests 55
+$ npm test | tail -9 | sed '/duration_ms/d'
+1..61
+# tests 61
 # suites 0
-# pass 55
+# pass 61
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 4029.301575
 ```
 
 ```sh
@@ -121,6 +120,10 @@ node cli.mjs verify octo-org/demo 7 examples/review.json
 | 충돌·장기 방치 | 충돌 상태·복구 횟수·선택한 유휴 일수 | 수동 처리 또는 설정에 따라 리베이스·종료 | 새 head·한도 도달·종료 |
 
 초안이나 `hold`, `wip`, `do-not-merge`, `no-auto-merge`, `auto-merge-blocked` 라벨이 있는 PR은 명시적인 리뷰만 허용해. P1과 P2는 참고용이야. 사람의 override는 위험 경로에 대한 머지 판단에만 적용돼. P0·CI·수정 금지 규칙은 계속 적용해.
+
+## 공개 사례
+
+- [인증 경고가 섞인 제공자 시간 초과](docs/providers.md#example-command-timeout-with-an-auth-warning)에서는 제공자 출력을 드러내지 않고 실패 코드로 점검할 곳을 좁혀.
 
 ## 설정과 플러그인
 

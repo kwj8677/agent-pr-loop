@@ -4,6 +4,7 @@ import { mkdtempSync, readdirSync, rmSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { defaults, loop, sticky } from '../lib/loop.mjs'
+import { provide, providerFailureCode } from '../lib/provider.mjs'
 import { github, receipt } from '../lib/github.mjs'
 
 function setup() {
@@ -52,7 +53,9 @@ function setup() {
       p.open = false
     },
   }
-  const ask = () => ({ findings: [] })
+  const ask = (task) => task === 'fix'
+    ? { edits: [{ path: 'main.js', content: 'fixed' }] }
+    : { findings: [] }
   const run = (task, provider = ask, push = () => events.push('push')) =>
     loop(task, c, api, provider, push)
   return { p, c, rows, events, api, run }
@@ -153,17 +156,16 @@ test('fix attempts persist across heads and failures deduplicate', async () => {
   const { run, api, p, events, rows } = setup()
   let job = 'unit'
   api.ci = () => ({ ci: 'failed', failed: [job] })
-  const ask = (task) => (task === 'review' ? { findings: [] } : { edits: [] })
-  assert.equal(await run('run', ask), 'pushed')
+  assert.equal(await run('run'), 'pushed')
   assert.ok(p.labels.includes('auto-fix-1'))
   p.head = 'c'.repeat(40)
-  assert.equal(await run('run', ask), 'repeat')
+  assert.equal(await run('run'), 'repeat')
   job = 'integration'
-  assert.equal(await run('run', ask), 'pushed')
+  assert.equal(await run('run'), 'pushed')
   job = 'build'
-  assert.equal(await run('run', ask), 'block')
+  assert.equal(await run('run'), 'block')
   assert.ok(p.labels.includes('auto-merge-blocked'))
-  assert.equal(await run('run', ask), 'excluded')
+  assert.equal(await run('run'), 'excluded')
   assert.equal(await run('recover'), 'excluded')
   assert.deepEqual(events, ['push', 'push'])
   assert.equal(rows.length, 1)
@@ -181,6 +183,47 @@ test('failed repair consumes reservation and stops retries', async () => {
   )
   assert.ok(p.labels.includes('auto-merge-blocked'))
   assert.equal(await run('fix'), 'excluded')
+})
+
+test('invalid review or verification does not publish a verdict or merge', async () => {
+  const { run, c, rows, events } = setup()
+  c.verify = true
+  const calls = []
+  const ask = async (task) => {
+    calls.push(task)
+    return task === 'review'
+      ? { findings: [{ level: 0, path: 'main.js', line: 1, message: 'Incorrect output' }] }
+      : { confirmed: 'false' }
+  }
+  for (const provider of [() => null, () => ({ findings: [null] }), ask]) {
+    await assert.rejects(run('run', provider), (error) =>
+      providerFailureCode(error) === 'provider-invalid-response',
+    )
+  }
+  assert.deepEqual(calls, ['review', 'verify'])
+  assert.deepEqual(rows, [])
+  assert.deepEqual(events, [])
+})
+
+test('provider repair failures keep the reservation and never publish', async () => {
+  const cases = [
+    [() => ({ edits: null }), 'provider-invalid-response'],
+    [() => ({ edits: [null] }), 'provider-invalid-response'],
+    [(task, data, config) => provide(task, data, {
+      ...config,
+      fixer: [process.execPath, '-e', 'console.error("auth warning"); process.exit(1)'],
+    }), 'provider-failed'],
+  ]
+  for (const [ask, code] of cases) {
+    const { run, api, p, rows, events } = setup()
+    await run('review')
+    api.ci = () => ({ ci: 'failed', failed: ['unit'] })
+    assert.equal(await run('fix', ask), 'repair stopped (' + code + ')')
+    assert.deepEqual(p.labels, ['auto-fix-1', 'auto-merge-blocked'])
+    assert.match(rows[0].body, /"count":1/)
+    assert.deepEqual(events, [])
+    assert.equal(await run('fix', assert.fail), 'excluded')
+  }
 })
 
 test('unknown mergeability consumes no cycles and conflicting head uses recovery', async () => {

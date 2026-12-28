@@ -1,6 +1,6 @@
 {
   "name": "agent-pr-loop",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Head-bound pull request reviews, bounded repairs and guarded merges",
   "license": "MIT",
   "type": "module",

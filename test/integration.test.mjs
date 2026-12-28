@@ -1,8 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { spawnSync } from 'node:child_process'
-import { provide } from '../lib/provider.mjs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import childProcess, { spawnSync } from 'node:child_process'
+import { syncBuiltinESMExports } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { provide, providerFailureCode } from '../lib/provider.mjs'
 import { github } from '../lib/github.mjs'
 import { defaults, loop } from '../lib/loop.mjs'
 
@@ -28,6 +31,125 @@ test('HTTP adapter constructs a chat request without network', async (t) => {
     return Response.json({ choices: [{ message: { content: '{"findings":[]}' } }] })
   })
   assert.deepEqual(await provide('review', { diff: '' }, config), { findings: [] })
+})
+
+function hasFailure(code) {
+  return (error) => {
+    assert.equal(providerFailureCode(error), code)
+    assert.equal(error.message, code)
+    assert.equal(error.cause, undefined)
+    return true
+  }
+}
+
+test('command timeout wins over auth noise on stderr', async (t) => {
+  const exec = childProcess.execFileSync
+  let originalError
+  const mock = t.mock.method(childProcess, 'execFileSync', (bin, args, options) => {
+    assert.equal(options.timeout, 90000)
+    try {
+      return exec(bin, args, { ...options, timeout: 1500 })
+    } catch (error) {
+      originalError = error
+      throw error
+    }
+  })
+  syncBuiltinESMExports()
+  try {
+    const reviewer = [process.execPath, '-e',
+      'process.stderr.write("auth warning: synthetic marker"); setInterval(() => {}, 1000)']
+    await assert.rejects(provide('review', {}, { reviewer }), hasFailure('provider-timeout'))
+    assert.equal(originalError.code, 'ETIMEDOUT')
+    assert.match(originalError.stderr, /auth warning: synthetic marker/)
+  } finally {
+    mock.mock.restore()
+    syncBuiltinESMExports()
+  }
+})
+
+test('HTTP statuses map from the response and ignore its body', async (t) => {
+  const cases = [
+    [401, 'provider-http-401'],
+    [403, 'provider-http-403'],
+    [429, 'provider-http-429'],
+    [502, 'provider-http-5xx'],
+    [400, 'provider-failed'],
+  ]
+  let response
+  const fetch = t.mock.method(globalThis, 'fetch', async () => response)
+  for (const [status, code] of cases) {
+    response = Response.json({ error: 'auth warning: synthetic marker' }, { status })
+    await assert.rejects(provide('review', {}, { url: 'https://example.com', model: 'test' }),
+      hasFailure(code))
+    assert.equal(response.bodyUsed, false)
+  }
+  assert.equal(fetch.mock.callCount(), cases.length)
+})
+
+test('HTTP transport errors and invalid success responses report fixed codes', async (t) => {
+  const config = { url: 'https://example.com', model: 'test' }
+  const cases = [
+    [() => { throw new DOMException('auth warning', 'TimeoutError') }, 'provider-timeout'],
+    [() => { throw new DOMException('auth warning', 'AbortError') }, 'provider-timeout'],
+    [() => { throw new TypeError('401 auth warning') }, 'provider-failed'],
+    [() => new Response(new ReadableStream({
+      start(controller) { controller.error(new DOMException('auth warning', 'AbortError')) },
+    })), 'provider-timeout'],
+    [() => new Response('auth warning'), 'provider-invalid-response'],
+    [() => Response.json({ choices: [] }), 'provider-invalid-response'],
+    [() => Response.json({ choices: [{ message: { content: 'auth warning' } }] }),
+      'provider-invalid-response'],
+  ]
+  let next
+  const fetch = t.mock.method(globalThis, 'fetch', async () => next())
+  for (const [fixture, code] of cases) {
+    next = fixture
+    await assert.rejects(provide('review', {}, config), hasFailure(code))
+  }
+  assert.equal(fetch.mock.callCount(), cases.length)
+})
+
+test('CLI review prints one fixed failure message and never writes a review', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'provider-cli-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const marker = join(dir, 'mutation')
+  const gh = join(dir, 'gh')
+  const config = join(dir, 'config.json')
+  writeFileSync(gh, `#!${process.execPath}
+const [, , , url, , method] = process.argv
+const endpoint = url.split('?')[0].split('/').slice(3).join('/')
+if (method !== 'GET') {
+  require('node:fs').writeFileSync(${JSON.stringify(marker)}, method)
+  process.exit(1)
+}
+const responses = {
+  'pulls/7': {
+    state: 'open', changed_files: 1, labels: [],
+    head: { sha: 'b'.repeat(40) },
+    base: { sha: 'a'.repeat(40) },
+  },
+  'issues/7/comments': [],
+  'pulls/7/files': [{ filename: 'main.js', changes: 1, patch: '@@ -0,0 +1 @@\\n+ok' }],
+  'contents/main.js': { type: 'file', encoding: 'base64', content: Buffer.from('ok').toString('base64') },
+}
+console.log(JSON.stringify(responses[endpoint]))
+`, { mode: 0o700 })
+  for (const [body, code] of [
+    ['console.error("401 auth warning: synthetic marker"); process.exit(1)', 'provider-failed'],
+    ['console.log("auth warning: synthetic marker")', 'provider-invalid-response'],
+  ]) {
+    writeFileSync(config, JSON.stringify({
+      bot: 'loop', checks: ['unit'], reviewer: [process.execPath, '-e', body],
+    }))
+    const result = spawnSync(process.execPath, ['cli.mjs', 'review', 'octo-org/demo', '7', config], {
+      encoding: 'utf8',
+      env: { PATH: dir },
+    })
+    assert.equal(result.status, 2)
+    assert.equal(result.stdout, '')
+    assert.equal(result.stderr, 'Stopped (' + code + ').\n')
+    assert.throws(() => readFileSync(marker), { code: 'ENOENT' })
+  }
 })
 
 test('REST fixtures through the bundled command and sticky gate', async () => {
