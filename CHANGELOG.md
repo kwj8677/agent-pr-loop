@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.0.1
+
+- Report fixed provider failure codes for timeouts, selected HTTP statuses, invalid responses and other failures.
+- Keep provider error text out of CLI diagnostics. Failed reviews stop, and failed repairs retain their spent reservation and blocking label.
+- Cover command timeouts with auth text on stderr and HTTP failures with synthetic fixtures.
+
 ## v1.0.0
 
 Initial release.

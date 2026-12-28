@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { github } from './lib/github.mjs'
 import { defaults, loop, reviewDiff } from './lib/loop.mjs'
+import { providerFailureCode } from './lib/provider.mjs'
 import { gate, render } from './lib/policy.mjs'
 import { redact } from './lib/safety.mjs'
 
@@ -101,9 +102,9 @@ Offline:
     )
     if (!['--help', '-h', undefined].includes(task)) process.exitCode = 2
   }
-} catch {
-  console.error(
-    'Stopped. Check arguments, permissions, provider output and remote state before retrying.',
-  )
+} catch (error) {
+  const code = providerFailureCode(error)
+  console.error(code ? 'Stopped (' + code + ').' :
+    'Stopped. Check arguments, permissions, provider output and remote state before retrying.')
   process.exitCode = 2
 }

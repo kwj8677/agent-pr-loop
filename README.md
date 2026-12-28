@@ -1,6 +1,6 @@
 # agent-pr-loop
 
-![version](https://img.shields.io/badge/version-v1.0.0-126555) ![runtime](https://img.shields.io/badge/Node.js-22%2B-354858) ![dependencies](https://img.shields.io/badge/runtime_dependencies-0-126555) ![license](https://img.shields.io/badge/license-MIT-354858)
+![version](https://img.shields.io/badge/version-v1.0.1-126555) ![runtime](https://img.shields.io/badge/Node.js-22%2B-354858) ![dependencies](https://img.shields.io/badge/runtime_dependencies-0-126555) ![license](https://img.shields.io/badge/license-MIT-354858)
 
 **Review the diff, bound every repair, and squash only the commit that earned the verdict.** [한국어](README.ko.md)
 
@@ -62,7 +62,7 @@ The [fixture](fixtures/change.diff) changes multiplication to addition. An offli
 ```text
 $ npm run demo
 
-> agent-pr-loop@1.0.0 demo
+> agent-pr-loop@1.0.1 demo
 > node cli.mjs demo
 
 Review · math.js
@@ -75,16 +75,15 @@ Gate · HOLD (p0)
 ```
 
 ```text
-$ npm test | tail -9
-1..55
-# tests 55
+$ npm test | tail -9 | sed '/duration_ms/d'
+1..61
+# tests 61
 # suites 0
-# pass 55
+# pass 61
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 4029.301575
 ```
 
 ```sh
@@ -121,6 +120,10 @@ For a full loop, invoke `node cli.mjs run OWNER/REPO PR CONFIG HEAD` once per tr
 | Conflict or stale PR | Merge state, recovery count and optional idle threshold | Manual handling, opt-in rebase or opt-in close | Fresh head, cycle cap or closure |
 
 Drafts and `hold`, `wip`, `do-not-merge`, `no-auto-merge` or `auto-merge-blocked` stop every active stage except explicit review. P1 and P2 are advisory. One bot-authored note carries the verdict, findings, counters and gate decision. An override cannot clear a P0 or waive CI.
+
+## Case studies
+
+- [Provider timeout with an auth warning](docs/providers.md#example-command-timeout-with-an-auth-warning) shows how a fixed failure code makes the next check clear without exposing provider output.
 
 ## Configuration and providers
 
